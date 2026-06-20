@@ -1,60 +1,99 @@
-import java.io.*;
-import java.nio.file.*;
-import java.util.*;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Scanner;
+import java.util.Set;
 
 public class Main {
     public static void main(String[] args) throws Exception {
-        boolean exit = false;
+        Set<String> builtins = Set.of("echo", "exit", "type", "pwd", "cd");
+        Path currentDirectory = Path.of("").toAbsolutePath();
+
         Scanner scanner = new Scanner(System.in);
-        String cwd = System.getProperty("user.dir");
-        while (!exit) {
+        while (true) {
             System.out.print("$ ");
+            System.out.flush();
+            if (!scanner.hasNextLine()) break;
             String input = scanner.nextLine();
+            if (input.trim().isEmpty()) continue;
 
-            String[] words = input.split(" ");
-            String command = words[0];
-            String[] rest = Arrays.copyOfRange(words, 1, words.length);
-            String result = String.join(" ", rest);
+            // Basic Parsing: Separate the command from its arguments
+            String[] parts = input.split(" ", 2);
+            String command = parts[0];
+            String arguments = parts.length > 1 ? parts[1] : "";
 
-            if (Objects.equals(command, "exit")) exit = true;
-            else if (Objects.equals(command, "echo")) System.out.println(result);
-            else if (Objects.equals(command, "type")) System.out.println(type(result));
-            else if (Objects.equals(command, "pwd")) System.out.println(cwd);
-            else if (Objects.equals(command, "cd")) {
-                File file = new File(result);
-                if (file.isDirectory() && file.isAbsolute()) cwd = file.getAbsolutePath();
-                else System.out.println("cd: " + result + ": No such file or directory");
-            } else if (getExecutable(command) != null) {
-                Process process = Runtime.getRuntime().exec(input.split(" "));
-                process.getInputStream().transferTo(System.out);
-            } else System.out.println(input + ": command not found");
-        }
-        scanner.close();
-    }
+            // Routing
+            if (command.equals("exit")) {
+                System.exit(0);
+            } else if (command.equals("echo")) {
+                System.out.println(arguments);
+            } else if (command.equals("pwd")) {
+                System.out.println(currentDirectory.toString());
+            } else if (command.equals("cd")) {
+                Path targetPath = Path.of(arguments);
+                Path resolvedPath;
+                if (targetPath.isAbsolute()) {
+                    resolvedPath = targetPath.normalize();
+                } else {
+                    resolvedPath = currentDirectory.resolve(targetPath).normalize();
+                }
 
-    public static String type(String command) {
-        String[] commands = {"exit", "echo", "type", "pwd", "cd"};
-        String path_commands = System.getenv("PATH");
-        String[] path_command = path_commands.split(":");
-        for (String text : commands) {
-            if (Objects.equals(text, command)) return command + " is a shell builtin";
-        }
-        for (String path : path_command) {
-            File file = new File(path, command);
-            if (file.exists() && file.canExecute()) {
-                return command + " is " + file.getAbsolutePath();
+                if (Files.exists(resolvedPath) && Files.isDirectory(resolvedPath)) {
+                    currentDirectory = resolvedPath;
+                } else {
+                    System.out.println("cd: " + arguments + ": No such file or directory");
+                }
+            } else if (command.equals("type")) {
+                if (builtins.contains(arguments)) {
+                    System.out.println(arguments + " is a shell builtin");
+                } else {
+                    String execPath = findExecutable(arguments);
+                    if (execPath != null) {
+                        System.out.println(arguments + " is " + execPath);
+                    } else {
+                        System.out.println(arguments + ": not found");
+                    }
+                }
+            } else {
+                // External Command Execution
+                List<String> commandParts = Arrays.asList(input.split("\\s+"));
+                executeExternalCommand(commandParts, currentDirectory);
             }
         }
-        return command + ": not found";
     }
 
-    public static String getExecutable(String command) {
-        String path_commands = System.getenv("PATH");
-        String[] path_command = path_commands.split(":");
-        for (String path : path_command) {
-            File file = new File(path, command);
-            if (file.exists() && file.canExecute()) {
-                return file.getAbsolutePath();
+    private static void executeExternalCommand(List<String> commandParts, Path currentDirectory) {
+        String commandName = commandParts.get(0);
+        String execPath = findExecutable(commandName);
+        if (execPath != null) {
+            try {
+                ProcessBuilder processBuilder = new ProcessBuilder(commandParts);
+                // Ensure the external process runs in the shell's current working directory
+                processBuilder.directory(currentDirectory.toFile());
+                processBuilder.inheritIO();
+                Process process = processBuilder.start();
+                process.waitFor();
+            } catch (Exception e) {
+                // Safely catch interrupted exceptions or I/O issues so the shell doesn't crash
+            }
+        } else {
+            System.out.println(commandName + ": command not found");
+        }
+    }
+
+    private static String findExecutable(String commandName) {
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv == null) {
+            return null;
+        }
+        // Split using the OS-specific path separator
+        String[] directories = pathEnv.split(File.pathSeparator);
+        for (String dir : directories) {
+            Path path = Path.of(dir, commandName);
+            if (Files.exists(path) && Files.isExecutable(path)) {
+                return path.toAbsolutePath().toString();
             }
         }
         return null;
