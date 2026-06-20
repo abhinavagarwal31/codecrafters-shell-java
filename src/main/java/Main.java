@@ -24,7 +24,19 @@ public class Main {
     }
 
     static List<Job> backgroundJobs = new ArrayList<>();
-    static int nextJobNumber = 1;
+
+    // Computes the next job number: one more than the highest current job
+    // number, or 1 if the table is empty. Numbers are recycled, not just
+    // incremented forever.
+    private static int computeNextJobNumber() {
+        int maxJobNumber = 0;
+        for (Job job : backgroundJobs) {
+            if (job.jobNumber > maxJobNumber) {
+                maxJobNumber = job.jobNumber;
+            }
+        }
+        return maxJobNumber + 1;
+    }
 
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
@@ -433,7 +445,6 @@ public class Main {
         }
     }
 
-    // Runs the external program in the background, without waiting.
     private static void runExternalProgramBackground(
             List<String> parts,
             String currentDirectory,
@@ -453,7 +464,7 @@ public class Main {
                             stderrAppend);
             Process process = pb.start();
 
-            int jobNumber = nextJobNumber++;
+            int jobNumber = computeNextJobNumber();
             long pid = process.pid();
             backgroundJobs.add(new Job(jobNumber, pid, commandLine, process));
 
