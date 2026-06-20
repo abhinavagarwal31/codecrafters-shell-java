@@ -322,14 +322,49 @@ public class Main {
                     e.printStackTrace();
                 }
             } else if (command.equals("jobs")) {
-                // Empty implementation for now — background job tracking
-                // comes in a later stage. Just honor any redirects so the
-                // target files still get created/touched as expected.
-                if (redirectFile != null) {
-                    touchFile(redirectFile, appendOutput);
-                }
-                if (errorRedirectFile != null) {
-                    touchFile(errorRedirectFile, appendError);
+                try {
+                    PrintStream out = System.out;
+                    if (redirectFile != null) {
+                        out =
+                                new PrintStream(
+                                        new FileOutputStream(new File(redirectFile), appendOutput));
+                    }
+
+                    int lastIndex = backgroundJobs.size() - 1;
+                    for (int i = 0; i < backgroundJobs.size(); i++) {
+                        BackgroundJob job = backgroundJobs.get(i);
+
+                        String marker;
+                        if (i == lastIndex) {
+                            marker = "+";
+                        } else if (i == lastIndex - 1) {
+                            marker = "-";
+                        } else {
+                            marker = " ";
+                        }
+
+                        String status = "Running";
+
+                        out.println(
+                                "["
+                                        + job.jobNumber
+                                        + "]"
+                                        + marker
+                                        + "  "
+                                        + String.format("%-24s", status)
+                                        + job.commandLine
+                                        + " &");
+                    }
+
+                    if (redirectFile != null) {
+                        out.close();
+                    }
+
+                    if (errorRedirectFile != null) {
+                        touchFile(errorRedirectFile, appendError);
+                    }
+                } catch (IOException e) {
+                    e.printStackTrace();
                 }
             } else if (command.equals("type")) {
                 if (parts.length < 2) {
