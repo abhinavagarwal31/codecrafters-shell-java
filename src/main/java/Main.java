@@ -97,11 +97,30 @@ public class Main {
             else if (input.startsWith("echo ")) {
                 List<String> parts = parseCommand(input);
 
-                for (int i = 1; i < parts.size(); i++) {
-                    if (i > 1) System.out.print(" ");
-                    System.out.print(parts.get(i));
+                int redirectIndex = -1;
+                for (int i = 0; i < parts.size(); i++) {
+                    if (parts.get(i).equals(">") || parts.get(i).equals("1>")) {
+                        redirectIndex = i;
+                        break;
+                    }
                 }
-                System.out.println();
+
+                StringBuilder output = new StringBuilder();
+
+                int end = (redirectIndex == -1) ? parts.size() : redirectIndex;
+
+                for (int i = 1; i < end; i++) {
+                    if (i > 1) output.append(" ");
+                    output.append(parts.get(i));
+                }
+
+                if (redirectIndex != -1) {
+                    java.nio.file.Files.writeString(
+                            java.nio.file.Paths.get(parts.get(redirectIndex + 1)),
+                            output.toString() + System.lineSeparator());
+                } else {
+                    System.out.println(output);
+                }
             }
 
             // pwd builtin
@@ -166,16 +185,40 @@ public class Main {
                     continue;
                 }
 
+                File outputFile = null;
+
+                int redirectIndex = -1;
+                for (int i = 0; i < parts.size(); i++) {
+                    if (parts.get(i).equals(">") || parts.get(i).equals("1>")) {
+                        redirectIndex = i;
+                        break;
+                    }
+                }
+
                 List<String> command = new ArrayList<>();
                 command.add(cmd);
 
-                for (int i = 1; i < parts.size(); i++) {
-                    command.add(parts.get(i));
+                if (redirectIndex != -1) {
+                    outputFile = new File(parts.get(redirectIndex + 1));
+
+                    for (int i = 1; i < redirectIndex; i++) {
+                        command.add(parts.get(i));
+                    }
+                } else {
+                    for (int i = 1; i < parts.size(); i++) {
+                        command.add(parts.get(i));
+                    }
                 }
 
                 ProcessBuilder pb = new ProcessBuilder(command);
                 pb.directory(currentDirectory);
-                pb.inheritIO();
+
+                if (outputFile != null) {
+                    pb.redirectOutput(outputFile);
+                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                } else {
+                    pb.inheritIO();
+                }
 
                 Process p = pb.start();
                 p.waitFor();
