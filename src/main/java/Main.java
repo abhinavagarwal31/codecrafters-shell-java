@@ -331,6 +331,8 @@ public class Main {
                     }
 
                     int lastIndex = backgroundJobs.size() - 1;
+                    List<BackgroundJob> finished = new ArrayList<>();
+
                     for (int i = 0; i < backgroundJobs.size(); i++) {
                         BackgroundJob job = backgroundJobs.get(i);
 
@@ -343,18 +345,31 @@ public class Main {
                             marker = " ";
                         }
 
-                        String status = "Running";
+                        // isAlive() checks the process status without blocking
+                        // (Java's equivalent of waitpid(pid, &status, WNOHANG)).
+                        boolean running = job.process.isAlive();
+                        String status = running ? "Running" : "Done";
 
-                        out.println(
+                        String line =
                                 "["
                                         + job.jobNumber
                                         + "]"
                                         + marker
                                         + "  "
                                         + String.format("%-24s", status)
-                                        + job.commandLine
-                                        + " &");
+                                        + job.commandLine;
+                        if (running) {
+                            line += " &";
+                        }
+                        out.println(line);
+
+                        if (!running) {
+                            finished.add(job);
+                        }
                     }
+
+                    // Reap: a job is shown as "Done" exactly once, then removed.
+                    backgroundJobs.removeAll(finished);
 
                     if (redirectFile != null) {
                         out.close();
