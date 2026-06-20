@@ -5,6 +5,8 @@ public class Main {
         // TODO: Uncomment the code below to pass the first stage
         System.out.print("$ ");
 
+        Scanner scanner = new Scanner(System.in);
+
          while (true) {
             System.out.print("$ ");
             String input = scanner.nextLine();
